@@ -1,0 +1,17 @@
+meshtastic \
+    --set position.gps_mode ENABLED \
+    --set position.gps_update_interval 8 \
+    --set position.position_broadcast_smart_enabled true \
+    --set position.broadcast_smart_minimum_distance 10 \
+    --set position.broadcast_smart_minimum_interval_secs 15 \
+    --set position.position_broadcast_secs 300 \
+    --set telemetry.device_telemetry_enabled true \
+    --set telemetry.environment_measurement_enabled true \
+    --set telemetry.power_measurement_enabled true \
+    --set lora.region UA_433 \
+    --set lora.tx_power 10 \
+    --set lora.channel_num 5 \
+    --set lora.ignore_mqtt true \
+    --set lora.config_ok_to_mqtt true \
+    --set lora.override_duty_cycle true \
+    --set lora.hop_limit 5

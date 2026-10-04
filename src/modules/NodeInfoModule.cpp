@@ -46,8 +46,8 @@ bool NodeInfoModule::handleReceivedProtobuf(const meshtastic_MeshPacket &mp, mes
     }
 
     if (p.is_licensed != owner.is_licensed) {
-        LOG_WARN("Invalid nodeInfo detected, is_licensed mismatch!");
-        return true;
+        LOG_WARN("Invalid nodeInfo detected, is_licensed mismatch! But let's give it a try");
+        // return true;
     }
 
     // Coerce user.id to be derived from the node number
