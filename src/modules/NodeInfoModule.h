@@ -53,6 +53,11 @@ class NodeInfoModule : public ProtobufModule<meshtastic_User>, private concurren
     std::map<NodeNum, uint32_t> lastNodeInfoSeen;
 
     void pruneLastNodeInfoCache();
+
+#if USERPREFS_HAM_INTEROP
+    bool bypassThrottle = false;
+    void sendOurNodeInfoOnOpenChannel(bool wantReplies);
+#endif
 };
 
 extern NodeInfoModule *nodeInfoModule;
