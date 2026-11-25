@@ -1,4 +1,5 @@
 #include "NodeInfoModule.h"
+#include "Channels.h"
 #include "Default.h"
 #include "MeshService.h"
 #include "NodeDB.h"
@@ -45,10 +46,12 @@ bool NodeInfoModule::handleReceivedProtobuf(const meshtastic_MeshPacket &mp, mes
         pruneLastNodeInfoCache();
     }
 
+#if !USERPREFS_HAM_INTEROP
     if (p.is_licensed != owner.is_licensed) {
         LOG_WARN("Invalid nodeInfo detected, is_licensed mismatch!");
         return true;
     }
+#endif
 
     // Coerce user.id to be derived from the node number
     snprintf(p.id, sizeof(p.id), "!%08x", getFrom(&mp));
@@ -148,6 +151,10 @@ meshtastic_MeshPacket *NodeInfoModule::allocReply()
     // Use graduated scaling based on active mesh size (10 minute base, scales with congestion coefficient)
     uint32_t timeoutMs = Default::getConfiguredOrDefaultMsScaled(0, 10 * 60, nodeStatus->getNumOnline());
     uint32_t lastNodeInfo = transmitHistory ? transmitHistory->getLastSentToMeshMillis(meshtastic_PortNum_NODEINFO_APP) : 0;
+#if USERPREFS_HAM_INTEROP
+    if (bypassThrottle)
+        lastNodeInfo = 0;
+#endif
     if (!shorterTimeout && lastNodeInfo && Throttle::isWithinTimespanMs(lastNodeInfo, timeoutMs)) {
         LOG_DEBUG("Skip send NodeInfo since we sent it <%us ago", timeoutMs / 1000);
         ignoreRequest = true; // Mark it as ignored for MeshModule
@@ -212,6 +219,41 @@ NodeInfoModule::NodeInfoModule()
                                          // after we start (to give network time to setup)
 }
 
+#if USERPREFS_HAM_INTEROP
+static bool isOpenChannel(ChannelIndex idx)
+{
+    const meshtastic_Channel &ch = channels.getByIndex(idx);
+    return ch.has_settings && ch.role != meshtastic_Channel_Role_DISABLED && ch.settings.psk.size == 1 &&
+           ch.settings.psk.bytes[0] == 0;
+}
+
+void NodeInfoModule::sendOurNodeInfoOnOpenChannel(bool wantReplies)
+{
+    if (isOpenChannel(0))
+        return; // the regular broadcast on channel 0 already reaches the open channel
+
+    for (ChannelIndex idx = 1; idx < channels.getNumChannels(); idx++) {
+        if (!isOpenChannel(idx))
+            continue;
+
+        bypassThrottle = true; // the broadcast on channel 0 has just refreshed the throttle timestamp
+        meshtastic_MeshPacket *p = allocReply();
+        bypassThrottle = false;
+
+        if (p) {
+            p->to = NODENUM_BROADCAST;
+            p->decoded.want_response = wantReplies && config.device.role != meshtastic_Config_DeviceConfig_Role_TRACKER &&
+                                       config.device.role != meshtastic_Config_DeviceConfig_Role_SENSOR;
+            p->priority = meshtastic_MeshPacket_Priority_BACKGROUND;
+            p->channel = idx;
+            LOG_DEBUG("Send ourNodeInfo to open channel %d", idx);
+            service->sendToMesh(p);
+        }
+        return;
+    }
+}
+#endif
+
 int32_t NodeInfoModule::runOnce()
 {
     // If we changed channels, ask everyone else for their latest info
@@ -220,7 +262,14 @@ int32_t NodeInfoModule::runOnce()
 
     if (airTime->isTxAllowedAirUtil() && config.device.role != meshtastic_Config_DeviceConfig_Role_CLIENT_HIDDEN) {
         LOG_INFO("Send our nodeinfo to mesh (wantReplies=%d)", requestReplies);
+#if USERPREFS_HAM_INTEROP
+        PacketId prevBefore = prevPacketId;
+#endif
         sendOurNodeInfo(NODENUM_BROADCAST, requestReplies); // Send our info (don't request replies)
+#if USERPREFS_HAM_INTEROP
+        if (prevPacketId != prevBefore)
+            sendOurNodeInfoOnOpenChannel(requestReplies);
+#endif
     }
     return Default::getConfiguredOrDefaultMs(config.device.node_info_broadcast_secs, default_node_info_broadcast_secs);
 }

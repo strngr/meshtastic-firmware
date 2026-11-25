@@ -1417,8 +1417,10 @@ void AdminModule::handleSetHamMode(const meshtastic_HamParameters &p)
     // For FCC minimum call-sign announcement
     config.device.node_info_broadcast_secs = 600;
 
+#if !USERPREFS_HAM_INTEROP
     config.device.rebroadcast_mode = meshtastic_Config_DeviceConfig_RebroadcastMode_LOCAL_ONLY;
     // Remove PSK of primary channel for plaintext amateur usage
+#endif
 
     if (channels.ensureLicensedOperation()) {
         sendWarning(licensedModeMessage);
