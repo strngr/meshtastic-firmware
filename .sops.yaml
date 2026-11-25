@@ -1,0 +1,3 @@
+creation_rules:
+  - path_regex: .*\.h\.enc$
+    pgp: C10FBA7E610A7BB125DB33D8A9A4C2B9A338D052
