@@ -49,10 +49,12 @@
 #define LORA_DIO2 SX126X_BUSY   // Compatibility with variant file configuration structure
 
 // custom code
-#define SX126X_RXEN RADIOLIB_NC
 #ifdef EBYTE_E22
+#undef  SX126X_RXEN
+#define SX126X_RXEN RADIOLIB_NC
 #define TCXO_OPTIONAL
 #endif
+
 
 // default secrets
 #include "secrets.h"
