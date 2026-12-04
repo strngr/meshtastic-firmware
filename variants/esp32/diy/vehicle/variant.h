@@ -16,7 +16,7 @@
 #define BATTERY_PIN 35 // A battery voltage measurement pin, voltage divider connected here to measure battery voltage
 #define ADC_CHANNEL ADC1_GPIO35_CHANNEL
 #define ADC_MULTIPLIER 10 // (R1 = 470k, R2 = 680k)
-#define EXT_PWR_DETECT 4    // Pin to detect connected external power source for LILYGO® TTGO T-Energy T18 and other DIY boards
+// #define EXT_PWR_DETECT 4    // Pin to detect connected external power source for LILYGO® TTGO T-Energy T18 and other DIY boards
 #define EXT_NOTIFY_OUT 12   // Overridden default pin to use for Ext Notify Module (#975).
 #define LED_POWER 2         // add status LED (compatible with core-pcb and DIY targets)
 
@@ -54,6 +54,10 @@
 #define SX126X_RXEN RADIOLIB_NC
 #define TCXO_OPTIONAL
 #endif
+
+#define DELAY_FOREVER (5 * 60 * 1000)
+// first value sets the "powered" threshold: 13190 + 10 = 13.2 V
+#define OCV_ARRAY 13190, 12600, 12500, 12400, 12300, 12200, 12100, 12000, 11900, 11750, 11500
 
 #define ALERT_MESSAGE "gate"
 #define ALERT_DEBOUNCE_MS 200
