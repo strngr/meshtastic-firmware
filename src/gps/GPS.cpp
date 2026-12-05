@@ -1013,9 +1013,46 @@ void GPS::setConnected()
     }
 }
 
+// millis() extended to 64 bits, so timers survive the 49 day wrap
+uint64_t GPS::uptimeMs()
+{
+    static uint32_t last = 0, wraps = 0;
+    const uint32_t now = millis();
+    if (now < last)
+        wraps++;
+    last = now;
+    return ((uint64_t)wraps << 32) | now;
+}
+
+void GPS::quarantine()
+{
+    const uint64_t sleepMs = spoofGuard.remainingMs(uptimeMs());
+    LOG_WARN("GPS spoofing suspected, receiver off for %u s", (unsigned)(sleepMs / 1000));
+
+    if (IS_ONE_OF(gnssModel, GNSS_MODEL_UBLOX6, GNSS_MODEL_UBLOX7, GNSS_MODEL_UBLOX8)) {
+        // UBX-CFG-RST: clear all navigation data (cold start), restart GNSS only
+        static const uint8_t coldStart[] = {0xFF, 0xFF, 0x02, 0x00};
+        const uint8_t len = makeUBXPacket(0x06, 0x04, sizeof(coldStart), coldStart);
+        _serial_gps->write(UBXscratch, len);
+        _serial_gps->flush();
+        delay(200);
+    }
+
+    p = meshtastic_Position_init_default;
+    hasValidLocation = false;
+    gotTime = false;
+    fixQual = 0;
+    fixHoldEnds = 0;
+    shouldPublish = true;
+    publishUpdate();
+    setPowerState(GPS_HARDSLEEP, (uint32_t)sleepMs);
+}
+
 // We want a GPS lock. Wake the hardware
 void GPS::up()
 {
+    if (spoofGuard.quarantined(uptimeMs()))
+        return;
     scheduling.informSearching();
     setPowerState(GPS_ACTIVE);
 }
@@ -1152,6 +1189,8 @@ int32_t GPS::runOnce()
 
         // 2. Got a lock for the first time, or 3. Got a lock after turning back on
         bool gotLoc = lookForLocation();
+        if (spoofGuard.quarantined(uptimeMs()))
+            return GPS_THREAD_INTERVAL; // receiver is off, skip the scheduling below
         if (gotLoc) {
 #ifdef GPS_DEBUG
             if (!hasValidLocation) { // declare that we have location ASAP
@@ -1659,6 +1698,10 @@ static int32_t toDegInt(RawDegrees d)
  */
 bool GPS::lookForTime()
 {
+    // No clock updates unless a recent fix passed the spoof check
+    if (!spoofGuard.timeTrusted(uptimeMs()))
+        return false;
+
     auto ti = reader.time;
     auto d = reader.date;
     if (ti.isValid() && d.isValid()) { // Note: we don't check for updated, because we'll only be called if needed
@@ -1674,6 +1717,15 @@ The Unix epoch (or Unix time or POSIX time or Unix timestamp) is the number of s
         t.tm_mon = d.month() - 1;
         t.tm_year = d.year() - 1900;
         t.tm_isdst = false;
+        // A clock that already has a time must not be stepped by more than an hour, spoofers forge time too
+        const uint32_t haveNow = getValidTime(RTCQualityDevice);
+        if (haveNow) {
+            const int64_t diff = (int64_t)gm_mktime(&t) - (int64_t)haveNow;
+            if (diff > 3600 || diff < -3600) {
+                LOG_WARN("GPS time is %d s off the clock, ignored", (int)diff);
+                return false;
+            }
+        }
         if (t.tm_mon > -1) {
             if (perhapsSetRTC(RTCQualityGPS, t) == RTCSetResultSuccess) {
                 LOG_DEBUG("NMEA GPS time set %02d-%02d-%02d %02d:%02d:%02d age %d", d.year(), d.month(), t.tm_mday, t.tm_hour,
@@ -1781,6 +1833,16 @@ bool GPS::lookForLocation()
     if (reader.hdop.value() == 0) {
         LOG_WARN("BOGUS hdop.value() REJECTED: %d", reader.hdop.value());
         return false;
+    }
+
+    {
+        const double kmph = reader.speed.isValid() ? reader.speed.kmph() : 0;
+        const auto verdict = spoofGuard.check(toDegInt(loc.lat), toDegInt(loc.lng), uptimeMs(), reader.satellites.value(),
+                                              p.PDOP, kmph);
+        if (verdict == GpsSpoofGuard::TRIP)
+            quarantine();
+        if (verdict != GpsSpoofGuard::ACCEPT)
+            return false;
     }
 
     p.latitude_i = toDegInt(loc.lat);
