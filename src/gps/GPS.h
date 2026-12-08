@@ -70,6 +70,8 @@ struct ChipInfo {
  *
  * When new data is available it will notify observers.
  */
+#include "GpsSpoofGuard.h"
+
 class GPS : private concurrency::OSThread
 {
   public:
@@ -159,6 +161,9 @@ class GPS : private concurrency::OSThread
     GnssModel_t gnssModel = GNSS_MODEL_UNKNOWN;
 
     TinyGPSPlus reader;
+    GpsSpoofGuard spoofGuard;
+    void quarantine();
+    static uint64_t uptimeMs();
     uint8_t fixQual = 0; // fix quality from GPGGA
     uint32_t lastChecksumFailCount = 0;
     uint8_t currentStep = 0;
