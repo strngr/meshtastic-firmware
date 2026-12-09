@@ -56,6 +56,7 @@ class NodeInfoModule : public ProtobufModule<meshtastic_User>, private concurren
 
 #if USERPREFS_HAM_INTEROP
     bool bypassThrottle = false;
+    uint8_t sendChannel = 0; // channel the NodeInfo being built will go out on (replies use the request's channel)
     void sendOurNodeInfoOnOpenChannel(bool wantReplies);
 #endif
 };

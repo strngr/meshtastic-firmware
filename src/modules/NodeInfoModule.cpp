@@ -20,6 +20,16 @@ NodeInfoModule *nodeInfoModule;
 
 static constexpr uint32_t NodeInfoReplySuppressSeconds = USERPREFS_NODEINFO_REPLY_SUPPRESS_SECS;
 
+#if USERPREFS_HAM_INTEROP
+// No encryption: empty PSK (what licensed operation leaves behind) or the 1-byte "none" PSK (0x00)
+static bool isOpenChannel(ChannelIndex idx)
+{
+    const meshtastic_Channel &ch = channels.getByIndex(idx);
+    return ch.has_settings && ch.role != meshtastic_Channel_Role_DISABLED &&
+           (ch.settings.psk.size == 0 || (ch.settings.psk.size == 1 && ch.settings.psk.bytes[0] == 0));
+}
+#endif
+
 bool NodeInfoModule::handleReceivedProtobuf(const meshtastic_MeshPacket &mp, meshtastic_User *pptr)
 {
     suppressReplyForCurrentRequest = false;
@@ -94,9 +104,15 @@ void NodeInfoModule::sendOurNodeInfo(NodeNum dest, bool wantReplies, uint8_t cha
     if (prevPacketId) // if we wrap around to zero, we'll simply fail to cancel in that rare case (no big deal)
         service->cancelSending(prevPacketId);
     shorterTimeout = _shorterTimeout;
+#if USERPREFS_HAM_INTEROP
+    sendChannel = channel;
+#endif
     DEBUG_HEAP_BEFORE;
     meshtastic_MeshPacket *p = allocReply();
     DEBUG_HEAP_AFTER("NodeInfoModule::sendOurNodeInfo", p);
+#if USERPREFS_HAM_INTEROP
+    sendChannel = 0;
+#endif
 
     if (p) { // Check whether we didn't ignore it
         p->to = dest;
@@ -183,6 +199,16 @@ meshtastic_MeshPacket *NodeInfoModule::allocReply()
         LOG_INFO("Send owner %s/%s/%s", u.id, u.long_name, u.short_name);
         if (transmitHistory)
             transmitHistory->setLastSentToMesh(meshtastic_PortNum_NODEINFO_APP);
+#if USERPREFS_HAM_INTEROP
+        // Open channels get no key; closed ones keep it. Strip a copy so owner keeps the key for closed channels.
+        const ChannelIndex outChannel = isReplyingToExternalRequest ? (ChannelIndex)currentRequest->channel : sendChannel;
+        if (u.public_key.size > 0 && isOpenChannel(outChannel)) {
+            meshtastic_User openUser = u;
+            memset(openUser.public_key.bytes, 0, sizeof(openUser.public_key.bytes));
+            openUser.public_key.size = 0;
+            return allocDataProtobuf(openUser);
+        }
+#endif
         return allocDataProtobuf(u);
     }
 }
@@ -220,13 +246,6 @@ NodeInfoModule::NodeInfoModule()
 }
 
 #if USERPREFS_HAM_INTEROP
-static bool isOpenChannel(ChannelIndex idx)
-{
-    const meshtastic_Channel &ch = channels.getByIndex(idx);
-    return ch.has_settings && ch.role != meshtastic_Channel_Role_DISABLED && ch.settings.psk.size == 1 &&
-           ch.settings.psk.bytes[0] == 0;
-}
-
 void NodeInfoModule::sendOurNodeInfoOnOpenChannel(bool wantReplies)
 {
     if (isOpenChannel(0))
@@ -237,7 +256,9 @@ void NodeInfoModule::sendOurNodeInfoOnOpenChannel(bool wantReplies)
             continue;
 
         bypassThrottle = true; // the broadcast on channel 0 has just refreshed the throttle timestamp
+        sendChannel = idx;
         meshtastic_MeshPacket *p = allocReply();
+        sendChannel = 0;
         bypassThrottle = false;
 
         if (p) {
