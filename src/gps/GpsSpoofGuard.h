@@ -25,7 +25,7 @@ class GpsSpoofGuard
     static constexpr uint8_t MIN_SATS = 5;
     static constexpr uint32_t MAX_PDOP_X100 = 300;
     static constexpr uint32_t CLEAN_FIXES = 30;
-    static constexpr uint64_t BACKOFF_MIN_MS = 5 * 60 * 1000, BACKOFF_MAX_MS = 20 * 60 * 1000;
+    static constexpr uint64_t BACKOFF_MIN_MS = 1 * 60 * 1000, BACKOFF_MAX_MS = 5 * 60 * 1000;
     static constexpr uint64_t TIME_TRUST_MS = 10 * 1000;
 
     Verdict check(int32_t lat, int32_t lon, uint64_t nowMs, uint32_t sats, uint32_t pdopX100, double speedKmph)
