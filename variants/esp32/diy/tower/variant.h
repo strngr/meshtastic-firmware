@@ -3,12 +3,7 @@
 #define I2C_SCL 22
 
 // GPS
-#undef GPS_RX_PIN
-#undef GPS_TX_PIN
-#define GPS_TX_PIN 15
-#define GPS_RX_PIN 12
-#define PIN_GPS_EN 4
-#define GPS_UBLOX
+#define HAS_GPS 0 // towers do not have and don't need gps, they are stationary
 
 #define BUTTON_PIN 39 // The middle button GPIO on the T-Beam
 // Note: On the ESP32 base version, gpio34-39 are input-only, and do not have internal pull-ups.
@@ -17,7 +12,7 @@
 #define ADC_CHANNEL ADC1_GPIO35_CHANNEL
 #define ADC_MULTIPLIER 10 // (R1 = 470k, R2 = 680k)
 #define EXT_PWR_DETECT 4    // Pin to detect connected external power source for LILYGO® TTGO T-Energy T18 and other DIY boards
-#define EXT_NOTIFY_OUT 12   // Overridden default pin to use for Ext Notify Module (#975).
+// #define EXT_NOTIFY_OUT 12   // Overridden default pin to use for Ext Notify Module (#975).
 #define LED_POWER 2         // add status LED (compatible with core-pcb and DIY targets)
 
 // Radio
@@ -50,8 +45,8 @@
 
 // custom code
 #ifdef EBYTE_E22
-#undef  SX126X_RXEN
-#define SX126X_RXEN RADIOLIB_NC
+// #undef  SX126X_RXEN
+// #define SX126X_RXEN RADIOLIB_NC
 #define TCXO_OPTIONAL
 #endif
 
