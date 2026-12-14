@@ -18,6 +18,7 @@
 #include "modules/StatusLEDModule.h"
 #include "sleep.h"
 #include "target_specific.h"
+#include "TransmitHistory.h"
 
 #if HAS_WIFI && !defined(ARCH_PORTDUINO) || defined(MESHTASTIC_EXCLUDE_WIFI)
 #include "mesh/wifi/WiFiAPClient.h"
@@ -68,6 +69,10 @@ static void sdsEnter()
 static void lowBattSDSEnter()
 {
     LOG_POWERFSM("State: Lower batt SDS");
+#ifdef VEHICLE // for vehile we want to send telemetry as soon as we wake up
+    if (transmitHistory)
+        transmitHistory->clear();
+#endif
     doDeepSleep(Default::getConfiguredOrDefaultMs(config.power.sds_secs), false, true);
 }
 extern Power *power;
